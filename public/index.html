@@ -28,7 +28,6 @@
   #hint { right:46px; bottom:34px; font-size:29px; font-weight:700 }
   #hint b { color:#f7b45c }
   #status { left:50%; top:10px; transform:translateX(-50%); font-size:14px; opacity:.6; white-space:nowrap }
-  #start { left:50%; top:50%; transform:translate(-50%,-50%); font-size:30px; font-weight:700; padding:18px 40px; border:0; border-radius:40px; background:#f7b45c; cursor:pointer }
   [hidden] { display:none !important }
 </style>
 </head>
@@ -48,7 +47,6 @@
   </div>
   <div class="abs" id="hint"><b>!sr</b> mahnı adı yazaraq sifariş verin</div>
   <div class="abs" id="status"></div>
-  <button class="abs" id="start" hidden>▶ Səsi başlat</button>
 </div>
 <script>
 const $ = id => document.getElementById(id);
@@ -68,8 +66,6 @@ function play() {
   if (loaded === current.id) return;
   loaded = current.id;
   player.loadVideoById({ videoId: current.videoId, startSeconds: current.position || 0 });
-  const id = loaded;
-  setTimeout(() => { if (loaded === id && player.getPlayerState() !== 1) $('start').hidden = false; }, 4000);
 }
 
 window.onYouTubeIframeAPIReady = () => {
@@ -79,7 +75,6 @@ window.onYouTubeIframeAPIReady = () => {
     events: {
       onReady: () => { ready = true; play(); },
       onStateChange: e => {
-        if (e.data === YT.PlayerState.PLAYING) $('start').hidden = true;
         if (e.data === YT.PlayerState.ENDED && current) skip(current.id);
         if (e.data === YT.PlayerState.PAUSED) setTimeout(resume, 100);
       },
@@ -111,7 +106,7 @@ setInterval(() => {
 // 0,1 saniyədən bir yoxla: 2 saniyə irəliləməsə, qaldığı yerdən yenidən yüklə
 let lastTime = -1, movedAt = 0, watched = null;
 setInterval(() => {
-  if (!ready || !current || loaded !== current.id || !$('start').hidden) return;
+  if (!ready || !current || loaded !== current.id) return;
   const t = player.getCurrentTime(), now = Date.now();
   if (watched !== loaded) { watched = loaded; lastTime = t; movedAt = now + 6000; return; } // yüklənməyə vaxt ver
   if (t !== lastTime || player.getPlayerState() === YT.PlayerState.ENDED) { lastTime = t; movedAt = now; return; }
@@ -119,7 +114,8 @@ setInterval(() => {
   movedAt = now + 6000;
   player.loadVideoById({ videoId: current.videoId, startSeconds: current.position || 0 });
 }, 100);
-$('start').onclick = () => { player.playVideo(); $('start').hidden = true; };
+// brauzer avtomatik səsi bloklasa, səhifəyə istənilən toxunuş və ya düymə başladır
+['pointerdown', 'keydown'].forEach(n => addEventListener(n, resume));
 
 new EventSource('/events').onmessage = e => {
   const s = JSON.parse(e.data);
