@@ -87,7 +87,7 @@ window.onYouTubeIframeAPIReady = () => {
         if (!current) return;
         const id = current.id;
         // 100, 101, 150: video silinib və ya saytda oxunmağa icazəsi yoxdur
-        if ([100, 101, 150].includes(e.data)) return skip(id);
+        if ([100, 101, 150].includes(e.data)) return fetch(`/alt?id=${id}&code=${e.data}`, { method: 'POST' });
         // digər xətalarda keçmə, yenidən cəhd et
         setTimeout(() => { if (current?.id === id) player.loadVideoById({ videoId: current.videoId, startSeconds: current.position || 0 }); }, 1000);
       }
@@ -108,6 +108,17 @@ setInterval(() => {
   current.position = Math.floor(player.getCurrentTime());
   fetch(`/pos?id=${current.id}&t=${current.position}`, { method: 'POST' });
 }, 1000);
+// 0,1 saniyədən bir yoxla: 2 saniyə irəliləməsə, qaldığı yerdən yenidən yüklə
+let lastTime = -1, movedAt = 0, watched = null;
+setInterval(() => {
+  if (!ready || !current || loaded !== current.id || !$('start').hidden) return;
+  const t = player.getCurrentTime(), now = Date.now();
+  if (watched !== loaded) { watched = loaded; lastTime = t; movedAt = now + 6000; return; } // yüklənməyə vaxt ver
+  if (t !== lastTime || player.getPlayerState() === YT.PlayerState.ENDED) { lastTime = t; movedAt = now; return; }
+  if (now - movedAt < 2000) return;
+  movedAt = now + 6000;
+  player.loadVideoById({ videoId: current.videoId, startSeconds: current.position || 0 });
+}, 100);
 $('start').onclick = () => { player.playVideo(); $('start').hidden = true; };
 
 new EventSource('/events').onmessage = e => {
