@@ -8,7 +8,7 @@
   * { margin:0; padding:0; box-sizing:border-box }
   body { background:#000; overflow:hidden; font-family:'Segoe UI',system-ui,sans-serif; color:#fff }
   #stage { position:absolute; left:50%; top:50%; width:1280px; height:720px; overflow:hidden;
-    background:linear-gradient(#1f5ea8 0%,#3a78bd 52%,#1b4a80 62%,#0b2444 100%); background-size:cover; background-position:center;
+    background:url(/bg.jpg) center/cover, linear-gradient(#1f5ea8 0%,#3a78bd 52%,#1b4a80 62%,#0b2444 100%);
     text-shadow:0 2px 8px rgba(0,0,0,.65) }
   .abs { position:absolute }
   .label { color:#ffe2b0; font-size:21px; font-weight:700; letter-spacing:4px }
@@ -114,7 +114,7 @@ new EventSource('/events').onmessage = e => {
   const s = JSON.parse(e.data);
   current = s.current;
   $('status').textContent = s.status;
-  if (s.bg) $('stage').style.backgroundImage = `url(${JSON.stringify(s.bg)})`;
+  if (s.bg) $('stage').style.background = `url(${JSON.stringify(s.bg)}) center/cover`;
   $('title').textContent = current?.title || '—';
   $('artist').textContent = current?.artist || '';
   $('who').hidden = !current;
