@@ -1,6 +1,7 @@
 // Yayım paneli: linki yapışdır, "Yayını aç" bas, YouTube-da canlı yayın açılır
 const http = require('http');
 const crypto = require('crypto');
+const fs = require('fs');
 const { spawn } = require('child_process');
 
 const env = k => (process.env[k] || '').trim();
@@ -215,8 +216,20 @@ async function handle(req, res) {
   send(200, home());
 }
 
-// Virtual ekran və səs
-spawn('Xvfb', [':99', '-screen', '0', '1280x720x24', '-nolisten', 'tcp']).on('error', e => console.error(e.message));
+// Virtual ekran və səs. Əvvəlki işdən qalan kilid faylları ekranın açılmasına mane olur
+for (const f of ['/tmp/.X99-lock', '/tmp/.X11-unix/X99']) fs.rmSync(f, { force: true });
+function screen() {
+  const x = spawn('Xvfb', [':99', '-screen', '0', '1280x720x24', '-nolisten', 'tcp']);
+  let error = '';
+  x.stderr.on('data', d => { error = (error + d).slice(-600); });
+  x.on('error', e => console.error('Xvfb:', e.message));
+  x.on('close', code => {
+    console.error('Virtual ekran bağlandı, yenidən açılır', code, error);
+    for (const f of ['/tmp/.X99-lock', '/tmp/.X11-unix/X99']) fs.rmSync(f, { force: true });
+    setTimeout(screen, 3000);
+  });
+}
+screen();
 spawn('pulseaudio', ['-n', '-D', '--exit-idle-time=-1', '-L', 'module-null-sink sink_name=yayim', '-L', 'module-native-protocol-unix'])
   .on('error', e => console.error(e.message));
 
