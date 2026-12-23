@@ -209,6 +209,17 @@ http.createServer(async (req, res) => {
   if (url.pathname === '/video' && req.method === 'POST') {
     return res.writeHead(fromPanel(url.searchParams) ? 204 : 403).end();
   }
+  if (url.pathname === '/bg.jpg') {
+    // public qovluğunda və ya əsas qovluqda ola bilər
+    for (const f of ['./public/bg.jpg', './bg.jpg']) {
+      try {
+        const img = await readFile(new URL(f, import.meta.url));
+        res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'max-age=3600' });
+        return res.end(img);
+      } catch {}
+    }
+    return res.writeHead(404).end();
+  }
   if (url.pathname === '/') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     return res.end(await readFile(new URL('./public/index.html', import.meta.url)));
