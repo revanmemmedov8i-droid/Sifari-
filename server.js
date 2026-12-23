@@ -1,11 +1,13 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const PORT = process.env.PORT || 3000;
 const CHANNEL_ID = (process.env.CHANNEL_ID || '').trim();
 // Yayının linki və ya video ID-si (istəyə görə)
 const VIDEO = (process.env.VIDEO_ID || '').trim();
+let videoFromPanel = '';
 const VIDEO_ID = VIDEO.match(/(?:v=|youtu\.be\/|\/live\/|^)([\w-]{11})(?![\w-])/)?.[1];
 const BG_URL = process.env.BG_URL || '';
 const MAX_MIN = Number(process.env.MAX_MINUTES || 10);
@@ -27,11 +29,11 @@ let useDefaultChat = false;
 const SAVE = `${process.env.RAILWAY_VOLUME_MOUNT_PATH || '.'}/state.json`;
 try {
   const old = JSON.parse(readFileSync(SAVE, 'utf8'));
-  state.current = old.current; state.queue = old.queue;
+  state.current = old.current; state.queue = old.queue; videoFromPanel = old.video || '';
   seq = Math.max(0, old.current?.id || 0, ...old.queue.map(q => q.id));
 } catch {}
 function save() {
-  try { writeFileSync(SAVE, JSON.stringify({ current: state.current, queue: state.queue })); }
+  try { writeFileSync(SAVE, JSON.stringify({ current: state.current, queue: state.queue, video: videoFromPanel })); }
   catch (e) { console.error('Yadda saxlanmadı:', e.message); }
 }
 
@@ -62,7 +64,7 @@ async function api(path, body) {
 
 // Kanalın canlı yayınını və çat açarını tapır
 async function findChat() {
-  let videoId = VIDEO_ID;
+  let videoId = videoFromPanel || VIDEO_ID;
   if (!videoId) {
     const page = await getText(`https://www.youtube.com/channel/${CHANNEL_ID}/live`);
     videoId = page.match(/<link rel="canonical" href="https:\/\/www\.youtube\.com\/watch\?v=([\w-]{11})"/)?.[1];
@@ -134,16 +136,31 @@ async function handleMessage(m) {
   if (!state.current) next(); else broadcast();
 }
 
+const env_secret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
+
+// Yayım panelindən gələn imzalı video ID-si
+function fromPanel(q) {
+  const [id, time, sig] = ['id', 'time', 'sig'].map(k => q.get(k) || '');
+  if (!env_secret || !/^[\w-]{11}$/.test(id) || !(Math.abs(Date.now() - Number(time)) < 300000)) return false;
+  const good = createHmac('sha256', env_secret).update(`${id}.${time}`).digest('hex');
+  if (sig.length !== good.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(good))) return false;
+  videoFromPanel = id;
+  save();
+  console.log('Paneldən yeni yayın:', id);
+  return true;
+}
+
 async function chatLoop() {
-  if (!VIDEO_ID && !/^UC[\w-]{22}$/.test(CHANNEL_ID)) return setStatus('CHANNEL_ID düzgün deyil (UC ilə başlamalıdır)');
+  if (!VIDEO_ID && !env_secret && !/^UC[\w-]{22}$/.test(CHANNEL_ID)) return setStatus('CHANNEL_ID düzgün deyil (UC ilə başlamalıdır)');
   const seen = new Set();
   const startedAt = Date.now() * 1000; // köhnə mesajları sayma
   for (;;) {
     try {
       let continuation = await findChat();
-      if (!continuation) { setStatus('Canlı yayın gözlənilir...'); await sleep(30000); continue; }
+      if (!continuation) { setStatus('Canlı yayın gözlənilir...'); await sleep(10000); continue; }
       setStatus('Çata qoşuldu');
-      while (continuation) {
+      const watching = videoFromPanel;
+      while (continuation && watching === videoFromPanel) {
         const data = await api('live_chat/get_live_chat', { continuation });
         const chat = data.continuationContents?.liveChatContinuation;
         if (!chat) break;
@@ -188,6 +205,9 @@ http.createServer(async (req, res) => {
       save();
     }
     return res.writeHead(204).end();
+  }
+  if (url.pathname === '/video' && req.method === 'POST') {
+    return res.writeHead(fromPanel(url.searchParams) ? 204 : 403).end();
   }
   if (url.pathname === '/') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
