@@ -67,7 +67,7 @@ function play() {
   if (!current) { player.stopVideo(); loaded = null; return; }
   if (loaded === current.id) return;
   loaded = current.id;
-  player.loadVideoById(current.videoId);
+  player.loadVideoById({ videoId: current.videoId, startSeconds: current.position || 0 });
   const id = loaded;
   setTimeout(() => { if (loaded === id && player.getPlayerState() !== 1) $('start').hidden = false; }, 4000);
 }
@@ -89,7 +89,7 @@ window.onYouTubeIframeAPIReady = () => {
         // 100, 101, 150: video silinib və ya saytda oxunmağa icazəsi yoxdur
         if ([100, 101, 150].includes(e.data)) return skip(id);
         // digər xətalarda keçmə, yenidən cəhd et
-        setTimeout(() => { if (current?.id === id) player.loadVideoById(current.videoId); }, 3000);
+        setTimeout(() => { if (current?.id === id) player.loadVideoById({ videoId: current.videoId, startSeconds: current.position || 0 }); }, 3000);
       }
     }
   });
@@ -100,6 +100,12 @@ function resume() {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) resume(); });
 setInterval(resume, 3000);
+// qaldığı yeri serverə bildir
+setInterval(() => {
+  if (!ready || !current || loaded !== current.id || player.getPlayerState() !== YT.PlayerState.PLAYING) return;
+  current.position = Math.floor(player.getCurrentTime());
+  fetch(`/pos?id=${current.id}&t=${current.position}`, { method: 'POST' });
+}, 3000);
 $('start').onclick = () => { player.playVideo(); $('start').hidden = true; };
 
 new EventSource('/events').onmessage = e => {
