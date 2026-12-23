@@ -81,7 +81,7 @@ window.onYouTubeIframeAPIReady = () => {
       onStateChange: e => {
         if (e.data === YT.PlayerState.PLAYING) $('start').hidden = true;
         if (e.data === YT.PlayerState.ENDED && current) skip(current.id);
-        if (e.data === YT.PlayerState.PAUSED) setTimeout(resume, 200);
+        if (e.data === YT.PlayerState.PAUSED) setTimeout(resume, 100);
       },
       onError: e => {
         if (!current) return;
@@ -96,10 +96,12 @@ window.onYouTubeIframeAPIReady = () => {
 };
 // dayanıbsa davam etdir
 function resume() {
-  if (ready && current && player.getPlayerState() === YT.PlayerState.PAUSED) player.playVideo();
+  if (!ready || !current || loaded !== current.id) return;
+  // dayanıb (2), başlamayıb (-1) və ya hazır gözləyir (5)
+  if ([2, -1, 5].includes(player.getPlayerState())) player.playVideo();
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) resume(); });
-setInterval(resume, 500);
+setInterval(resume, 100);
 // qaldığı yeri serverə bildir
 setInterval(() => {
   if (!ready || !current || loaded !== current.id || player.getPlayerState() !== YT.PlayerState.PLAYING) return;
